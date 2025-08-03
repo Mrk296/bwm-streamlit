@@ -1,0 +1,79 @@
+# Save this as app.py
+import streamlit as st
+import pandas as pd
+import numpy as np
+from scipy.optimize import linprog
+
+factors = [
+    "Government regulation", "Network externalities", "Path dependence", "Complementary goods",
+    "Marketing of technology", "Cost of change", "Industry competitiveness", "Supplier network",
+    "Dominant producer", "Dominant user", "Number of competing options", "Technology superiority",
+    "Compatibility", "R&D investment", "Patent activities", "Technology flexibility"
+]
+
+st.title("Best-Worst Method (BWM) – 1 to 3 Scale")
+
+best_factor = st.selectbox("Select the BEST (most important) factor:", factors)
+worst_factor = st.selectbox("Select the WORST (least important) factor:", [f for f in factors if f != best_factor])
+
+# Input: Best-to-Others
+st.subheader("Step 1: Compare BEST to Others")
+a_Bj = {}
+for f in factors:
+    if f == best_factor:
+        a_Bj[f] = 1
+    else:
+        a_Bj[f] = st.selectbox(f"How much better is '{best_factor}' than '{f}'?", [1, 2, 3], key=f"b_{f}")
+
+# Input: Others-to-Worst
+st.subheader("Step 2: Compare Others to WORST")
+a_jW = {}
+for f in factors:
+    if f == worst_factor:
+        a_jW[f] = 1
+    else:
+        a_jW[f] = st.selectbox(f"How much better is '{f}' than '{worst_factor}'?", [1, 2, 3], key=f"w_{f}")
+
+# Run BWM calculation
+if st.button("Calculate Weights"):
+    n = len(factors)
+    best_index = factors.index(best_factor)
+    worst_index = factors.index(worst_factor)
+
+    a_Bj_list = [a_Bj[f] for f in factors]
+    a_jW_list = [a_jW[f] for f in factors]
+
+    c = [0] * n + [1]
+    A = []
+    b = []
+
+    for j in range(n):
+        if j == best_index or j == worst_index:
+            continue
+
+        # Best-to-Others
+        A.append([1 if i == best_index else -a_Bj_list[j] if i == j else 0 for i in range(n)] + [-1])
+        b.append(0)
+        A.append([-1 if i == best_index else a_Bj_list[j] if i == j else 0 for i in range(n)] + [-1])
+        b.append(0)
+
+        # Others-to-Worst
+        A.append([1 if i == j else -a_jW_list[j] if i == worst_index else 0 for i in range(n)] + [-1])
+        b.append(0)
+        A.append([-1 if i == j else a_jW_list[j] if i == worst_index else 0 for i in range(n)] + [-1])
+        b.append(0)
+
+    A_eq = [[1]*n + [0]]
+    b_eq = [1]
+    bounds = [(0, None)] * n + [(0, None)]
+
+    res = linprog(c, A_ub=A, b_ub=b, A_eq=A_eq, b_eq=b_eq, bounds=bounds, method='highs')
+    weights = res.x[:-1]
+
+    df = pd.DataFrame({
+        "Factor": factors,
+        "Weight": weights
+    }).sort_values(by="Weight", ascending=False).reset_index(drop=True)
+
+    st.success("Weights calculated successfully!")
+    st.dataframe(df)
